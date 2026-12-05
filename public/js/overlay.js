@@ -223,7 +223,10 @@
 
   socket.on('auction:sold', ({ winnerName, price, currency }) => {
     playSoldSound();
-    soldBannerText.textContent = `VENDIDO PARA ${winnerName} POR ${currency}${price}!`;
+    soldBannerText.textContent =
+      price === 0
+        ? `ENTREGUE GRÁTIS PARA ${winnerName}!`
+        : `VENDIDO PARA ${winnerName} POR ${currency}${price}!`;
     soldBanner.classList.remove('hidden');
     clearTimeout(soldTimer);
     soldTimer = setTimeout(() => {

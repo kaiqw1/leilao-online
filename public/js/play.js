@@ -167,9 +167,16 @@
 
   socket.on('auction:sold', ({ itemTitle, winnerId, winnerName, price, currency }) => {
     const isMe = session && winnerId === session.playerId;
-    soldToast.textContent = isMe
-      ? `🎉 VOCÊ ARREMATOU "${itemTitle}" POR ${currency}${price}!`
-      : `🔨 ${winnerName} arrematou "${itemTitle}" por ${currency}${price}`;
+    const isFree = price === 0;
+    if (isMe) {
+      soldToast.textContent = isFree
+        ? `🎁 VOCÊ RECEBEU "${itemTitle}" DE GRAÇA!`
+        : `🎉 VOCÊ ARREMATOU "${itemTitle}" POR ${currency}${price}!`;
+    } else {
+      soldToast.textContent = isFree
+        ? `🎁 ${winnerName} recebeu "${itemTitle}" de graça`
+        : `🔨 ${winnerName} arrematou "${itemTitle}" por ${currency}${price}`;
+    }
     soldToast.classList.remove('hidden');
     if (isMe && navigator.vibrate) navigator.vibrate([40, 40, 80]);
     clearTimeout(soldTimer);
@@ -260,7 +267,9 @@
     }
 
     // Bid buttons availability
-    const canBidBase = Boolean(state.currentItem) && state.auctionOpen && !isLeading;
+    const maxItems = state.maxItemsPerPlayer ?? 6;
+    const isFull = maxItems > 0 && me.items.length >= maxItems;
+    const canBidBase = Boolean(state.currentItem) && state.auctionOpen && !isLeading && !isFull;
     const minBid = state.highestBid + 1;
 
     const v1 = state.highestBid + 1;
@@ -281,12 +290,21 @@
 
     customBidInput.min = minBid;
     customBidInput.max = me.balance;
-    customBidInput.placeholder = canBidBase ? `Mínimo ${currency}${minBid}...` : 'Lances bloqueados';
+    customBidInput.placeholder = isFull
+      ? `Limite de ${maxItems} itens atingido`
+      : canBidBase
+        ? `Mínimo ${currency}${minBid}...`
+        : 'Lances bloqueados';
     customBidInput.disabled = !canBidBase || me.balance < minBid;
     btnCustomBid.disabled = !canBidBase || me.balance < minBid;
 
+    if (isFull && !bidFeedback.textContent) {
+      bidFeedback.textContent = `Você já completou o limite de ${maxItems} itens!`;
+      bidFeedback.className = 'bid-feedback';
+    }
+
     // My Items
-    myItemsCount.textContent = me.items.length;
+    myItemsCount.textContent = maxItems > 0 ? `${me.items.length}/${maxItems}` : `${me.items.length}`;
     if (me.items.length === 0) {
       myItemsGrid.innerHTML = '<div class="empty-tab">Você ainda não arrematou nenhum item.</div>';
     } else {
@@ -295,7 +313,7 @@
           (itm) => `
           <div class="mini-acquired-card">
             <span>${escapeHtml(itm.title)}</span>
-            <span class="mini-acquired-price">${escapeHtml(currency)}${itm.price}</span>
+            <span class="mini-acquired-price">${itm.price === 0 ? 'GRÁTIS' : escapeHtml(currency) + itm.price}</span>
           </div>
         `
         )

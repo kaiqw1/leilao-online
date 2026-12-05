@@ -34,6 +34,7 @@
   const themeInput = document.getElementById('themeInput');
   const currencyInput = document.getElementById('currencyInput');
   const budgetInput = document.getElementById('budgetInput');
+  const maxItemsInput = document.getElementById('maxItemsInput');
   const bulkItemsInput = document.getElementById('bulkItemsInput');
   const btnAddItems = document.getElementById('btnAddItems');
   const btnLoadPreset = document.getElementById('btnLoadPreset');
@@ -95,7 +96,8 @@
   });
 
   socket.on('auction:sold', ({ winnerName, price, currency, itemTitle }) => {
-    showToast(`🔨 Vendido! ${itemTitle} → ${winnerName} (${currency}${price})`);
+    const priceLabel = price === 0 ? 'GRÁTIS 🎁' : `${currency}${price}`;
+    showToast(`🔨 ${price === 0 ? 'Entregue' : 'Vendido'}! ${itemTitle} → ${winnerName} (${priceLabel})`);
   });
 
   function syncSettingsInputs() {
@@ -103,6 +105,7 @@
     themeInput.value = state.theme;
     currencyInput.value = state.currency;
     budgetInput.value = state.startingBudget;
+    maxItemsInput.value = state.maxItemsPerPlayer ?? 6;
     chkShowNames.checked = state.showPlayerNames;
   }
 
@@ -172,16 +175,21 @@
         '<div class="empty-msg">Nenhum jogador conectado ainda.<br />Envie o link ou QR Code para seus amigos!</div>';
     } else {
       const nextMinBid = state.highestBid + 1;
+      const maxItems = state.maxItemsPerPlayer ?? 6;
       playersList.innerHTML = state.players
         .map((p, idx) => {
           const isLeading = state.highestBidderId === p.id && p.currentBid > 0;
+          const isFull = maxItems > 0 && p.items.length >= maxItems;
           const canHostBid =
-            state.currentItem && state.auctionOpen && !isLeading && p.balance >= nextMinBid;
+            state.currentItem && state.auctionOpen && !isLeading && !isFull && p.balance >= nextMinBid;
+          const canGiveFree = Boolean(state.currentItem) && !isFull;
+
+          const countLabel = maxItems > 0 ? `${p.items.length}/${maxItems}${isFull ? ' CHEIO' : ''}` : `${p.items.length} itens`;
 
           const itemsHtml = p.items
             .map(
               (itm) => `
-              <span class="won-chip" title="${escapeHtml(itm.title)} (${escapeHtml(currency)}${itm.price})">
+              <span class="won-chip" title="${escapeHtml(itm.title)} (${itm.price === 0 ? 'GRÁTIS' : escapeHtml(currency) + itm.price})">
                 <span>${escapeHtml(itm.title.slice(0, 22))}${itm.title.length > 22 ? '…' : ''}</span>
                 <button data-remove-item="${itm.id}" data-player-id="${p.id}" title="Remover e reembolsar">×</button>
               </span>
@@ -195,6 +203,7 @@
                 <div class="player-identity">
                   <span class="status-dot ${p.connected ? '' : 'offline'}" title="${p.connected ? 'Online' : 'Offline'}"></span>
                   <span class="player-name">${escapeHtml(p.name)}${p.isManual ? ' (Manual)' : ''}</span>
+                  <span class="item-count-badge ${isFull ? 'full' : ''}">${countLabel}</span>
                 </div>
                 <span class="player-balance">${escapeHtml(currency)}${p.balance}</span>
               </div>
@@ -208,6 +217,9 @@
                   <button class="mini-btn" data-delta="5" data-player-id="${p.id}">+5</button>
                 </div>
                 <div class="ctrl-group">
+                  <button class="mini-btn free-btn" data-give-free="${p.id}" ${canGiveFree ? '' : 'disabled'} title="Entregar item atual de graça">
+                    🎁 Grátis
+                  </button>
                   <button class="mini-btn bid-btn" data-host-bid="${p.id}" ${canHostBid ? '' : 'disabled'} title="Dar lance mínimo pelo Host">
                     Lance ${escapeHtml(currency)}${nextMinBid}
                   </button>
@@ -233,7 +245,8 @@
           if (itm.status === 'active') meta = '🔴 AO VIVO AGORA';
           else if (itm.status === 'sold') {
             const winner = state.players.find((p) => p.id === itm.soldTo);
-            meta = `✅ Vendido para ${winner ? winner.name : 'Jogador'} por ${currency}${itm.soldPrice}`;
+            const priceText = itm.soldPrice === 0 ? 'GRÁTIS 🎁' : `por ${currency}${itm.soldPrice}`;
+            meta = `✅ ${itm.soldPrice === 0 ? 'Entregue' : 'Vendido'} para ${winner ? winner.name : 'Jogador'} ${priceText}`;
           } else if (itm.status === 'skipped') {
             meta = '⏭ Pulado';
           }
@@ -274,7 +287,8 @@
     socket.emit('host:updateSettings', {
       theme: themeInput.value,
       currency: currencyInput.value,
-      startingBudget: Number(budgetInput.value)
+      startingBudget: Number(budgetInput.value),
+      maxItemsPerPlayer: Number(maxItemsInput.value)
     });
     showToast('Configurações salvas!');
   });
@@ -345,6 +359,10 @@
       socket.emit('host:adjustBalance', {
         playerId: btn.dataset.playerId,
         delta: Number(btn.dataset.delta)
+      });
+    } else if (btn.dataset.giveFree) {
+      socket.emit('host:giveFreeItem', { playerId: btn.dataset.giveFree }, (res) => {
+        if (res && !res.ok) showToast(res.error);
       });
     } else if (btn.dataset.hostBid) {
       const nextBid = (state ? state.highestBid : 0) + 1;

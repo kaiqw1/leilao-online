@@ -113,6 +113,7 @@ function createRoom(requestedCode) {
     theme: 'MONTE SEU CANAL DO YOUTUBE',
     currency: 'R$',
     startingBudget: 30,
+    maxItemsPerPlayer: 6,
     showPlayerNames: true,
     items: [],
     currentItemId: null,
@@ -138,6 +139,7 @@ function getPublicRoomState(room) {
     theme: room.theme,
     currency: room.currency,
     startingBudget: room.startingBudget,
+    maxItemsPerPlayer: room.maxItemsPerPlayer,
     showPlayerNames: room.showPlayerNames,
     items: room.items,
     currentItemId: room.currentItemId,
@@ -185,6 +187,12 @@ function placeBid(room, playerId, rawAmount) {
   const player = room.players.find((p) => p.id === playerId);
   if (!player) {
     return { ok: false, error: 'Jogador não encontrado na sala.' };
+  }
+  if (room.maxItemsPerPlayer > 0 && player.items.length >= room.maxItemsPerPlayer) {
+    return {
+      ok: false,
+      error: `Limite atingido! Cada participante pode ter no máximo ${room.maxItemsPerPlayer} itens.`
+    };
   }
   if (!Number.isFinite(amount) || amount <= 0) {
     return { ok: false, error: 'Valor de lance inválido.' };
@@ -339,6 +347,10 @@ io.on('connection', (socket) => {
     if (payload.startingBudget !== undefined) {
       const budget = Math.max(1, Math.floor(Number(payload.startingBudget) || 30));
       room.startingBudget = budget;
+    }
+    if (payload.maxItemsPerPlayer !== undefined) {
+      const parsed = Math.floor(Number(payload.maxItemsPerPlayer));
+      room.maxItemsPerPlayer = Number.isFinite(parsed) && parsed >= 0 ? parsed : 6;
     }
     if (typeof payload.showPlayerNames === 'boolean') {
       room.showPlayerNames = payload.showPlayerNames;
@@ -508,6 +520,60 @@ io.on('connection', (socket) => {
       winnerId: winner.id,
       winnerName: winner.name,
       price: finalPrice,
+      currency: room.currency
+    });
+    broadcastRoom(room);
+
+    if (typeof callback === 'function') callback({ ok: true });
+  });
+
+  // --- HOST: Give current item for free to a player ---
+  socket.on('host:giveFreeItem', ({ playerId } = {}, callback) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || socket.data.role !== 'host') return;
+
+    const item = room.items.find((i) => i.id === room.currentItemId);
+    if (!item) {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Nenhum item ativo no momento.' });
+      return;
+    }
+
+    const winner = room.players.find((p) => p.id === playerId);
+    if (!winner) {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Jogador não encontrado.' });
+      return;
+    }
+
+    if (room.maxItemsPerPlayer > 0 && winner.items.length >= room.maxItemsPerPlayer) {
+      if (typeof callback === 'function') {
+        callback({
+          ok: false,
+          error: `${winner.name} já atingiu o limite de ${room.maxItemsPerPlayer} itens!`
+        });
+      }
+      return;
+    }
+
+    winner.items.push({
+      id: item.id,
+      title: item.title,
+      price: 0
+    });
+
+    item.status = 'sold';
+    item.soldTo = winner.id;
+    item.soldPrice = 0;
+
+    room.currentItemId = null;
+    room.auctionOpen = false;
+    resetActiveBids(room);
+
+    io.to(room.code).emit('auction:sold', {
+      itemId: item.id,
+      itemTitle: item.title,
+      winnerId: winner.id,
+      winnerName: winner.name,
+      price: 0,
       currency: room.currency
     });
     broadcastRoom(room);
