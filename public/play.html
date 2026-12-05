@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dar Lances — Leilão Online</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800;1,900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/play.css" />
+</head>
+<body>
+  <!-- JOIN SCREEN -->
+  <main class="join-screen" id="joinScreen">
+    <div class="join-card">
+      <div class="join-logo">🔨</div>
+      <h1>LEILÃO ONLINE</h1>
+      <p>Entre na sala para dar seus lances pelo celular!</p>
+
+      <form id="joinForm">
+        <div class="input-group">
+          <label for="inputRoomCode">CÓDIGO DA SALA</label>
+          <input type="text" id="inputRoomCode" maxlength="6" placeholder="EX: ABCD" autocomplete="off" required />
+        </div>
+
+        <div class="input-group">
+          <label for="inputPlayerName">SEU NOME</label>
+          <input type="text" id="inputPlayerName" maxlength="24" placeholder="Como você quer aparecer" autocomplete="nickname" required />
+        </div>
+
+        <button type="submit" class="btn-join">ENTRAR NO LEILÃO</button>
+      </form>
+
+      <p class="join-error" id="joinError"></p>
+    </div>
+  </main>
+
+  <!-- GAME SCREEN -->
+  <div class="game-screen hidden" id="gameScreen">
+    <header class="play-header">
+      <div class="play-user">
+        <span class="dot-online"></span>
+        <strong id="headerPlayerName">Jogador</strong>
+      </div>
+      <div class="play-room-info">
+        <span class="room-tag" id="headerRoomCode">SALA ----</span>
+        <button class="btn-leave" id="btnLeave" title="Sair da sala">Sair</button>
+      </div>
+    </header>
+
+    <!-- Current Item Banner -->
+    <section class="item-card" id="itemCard">
+      <div class="item-theme" id="playTheme">MONTE SEU CANAL DO YOUTUBE</div>
+      <div class="item-title" id="playItemTitle">AGUARDANDO PRÓXIMO ITEM...</div>
+      <div class="item-state-badge hidden" id="itemStateBadge">LANCES PAUSADOS</div>
+    </section>
+
+    <!-- Balance & Highest Bid Row -->
+    <section class="stats-row">
+      <div class="stat-box balance-box">
+        <span class="stat-label">SEU SALDO</span>
+        <div class="stat-balance" id="myBalance">R$0</div>
+      </div>
+
+      <div class="stat-box leader-box" id="leaderBox">
+        <span class="stat-label">MAIOR LANCE</span>
+        <div class="stat-highest" id="highestBid">—</div>
+        <div class="stat-leader-name" id="highestLeader">Sem lances ainda</div>
+      </div>
+    </section>
+
+    <!-- Bidding Controls -->
+    <section class="bid-controls" id="bidControls">
+      <div class="quick-bids">
+        <button class="btn-quick" id="btnQuick1" data-add="1">
+          <span class="q-sub">+1</span>
+          <strong class="q-val">R$1</strong>
+        </button>
+        <button class="btn-quick" id="btnQuick2" data-add="2">
+          <span class="q-sub">+2</span>
+          <strong class="q-val">R$2</strong>
+        </button>
+        <button class="btn-quick" id="btnQuick5" data-add="5">
+          <span class="q-sub">+5</span>
+          <strong class="q-val">R$5</strong>
+        </button>
+        <button class="btn-quick btn-allin" id="btnAllIn">
+          <span class="q-sub">ALL-IN</span>
+          <strong class="q-val">R$0</strong>
+        </button>
+      </div>
+
+      <form class="custom-bid-form" id="customBidForm">
+        <input type="number" id="customBidInput" inputmode="numeric" min="1" placeholder="Outro valor..." />
+        <button type="submit" class="btn-custom-bid" id="btnCustomBid">DAR LANCE</button>
+      </form>
+
+      <div class="bid-feedback" id="bidFeedback"></div>
+    </section>
+
+    <!-- Tabs: My Items / Scoreboard -->
+    <section class="tabs-section">
+      <div class="tabs-header">
+        <button class="tab-btn active" data-tab="myItemsTab">Meus Itens (<span id="myItemsCount">0</span>)</button>
+        <button class="tab-btn" data-tab="scoreboardTab">Placar Geral (<span id="allPlayersCount">0</span>)</button>
+      </div>
+
+      <div class="tab-content" id="myItemsTab">
+        <div class="my-items-grid" id="myItemsGrid">
+          <div class="empty-tab">Você ainda não arrematou nenhum item.</div>
+        </div>
+      </div>
+
+      <div class="tab-content hidden" id="scoreboardTab">
+        <div class="scoreboard-list" id="scoreboardList"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Sold Celebration Toast -->
+  <div class="sold-toast hidden" id="soldToast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/play.js"></script>
+</body>
+</html>

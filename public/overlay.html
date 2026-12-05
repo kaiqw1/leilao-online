@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Overlay — Leilão Online</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:ital,wght@0,700;0,800;1,800;1,900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/overlay.css" />
+</head>
+<body class="bg-transparent">
+  <!-- Hover-only mini toolbar (invisible in OBS unless hovered) -->
+  <div class="overlay-toolbar" id="overlayToolbar">
+    <span id="toolbarRoom">SALA: ----</span>
+    <button id="btnToggleSfx" title="Ativar/Desativar sons">🔊 Som: ON</button>
+    <select id="bgSelect" title="Fundo do Overlay">
+      <option value="transparent">Transparente (OBS)</option>
+      <option value="studio">Estúdio (Discord)</option>
+      <option value="chroma-blue">Chroma Azul</option>
+      <option value="chroma-magenta">Chroma Magenta</option>
+    </select>
+  </div>
+
+  <!-- Room connection prompt if no ?room= parameter -->
+  <div class="connect-overlay hidden" id="connectOverlay">
+    <div class="connect-box">
+      <h2>OVERLAY DO LEILÃO</h2>
+      <p>Digite o código da sala criada no Painel do Host:</p>
+      <form id="connectForm">
+        <input type="text" id="roomCodeInput" maxlength="6" placeholder="EX: ABCD" autocomplete="off" required />
+        <button type="submit">CONECTAR</button>
+      </form>
+      <p class="connect-error" id="connectError"></p>
+    </div>
+  </div>
+
+  <!-- TOP BAR: Theme + Active Item Banner -->
+  <header class="top-bar" id="topBar">
+    <div class="theme-label" id="themeLabel">MONTE SEU CANAL DO YOUTUBE</div>
+    <div class="item-banner" id="itemBanner">
+      <span class="item-banner-text" id="itemBannerText">AGUARDANDO ITEM...</span>
+      <span class="auction-paused-tag hidden" id="pausedTag">PAUSADO</span>
+    </div>
+  </header>
+
+  <!-- SOLD TOAST BANNER -->
+  <div class="sold-banner hidden" id="soldBanner">
+    <div class="sold-banner-inner">
+      <span class="sold-gavel">🔨</span>
+      <span id="soldBannerText">VENDIDO!</span>
+    </div>
+  </div>
+
+  <!-- BOTTOM STAGE: Player Columns -->
+  <main class="players-stage" id="playersStage">
+    <!-- Populated dynamically -->
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/overlay.js"></script>
+</body>
+</html>

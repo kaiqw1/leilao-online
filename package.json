@@ -1,0 +1,15 @@
+{
+  "name": "leilao-online",
+  "version": "1.0.0",
+  "description": "Sistema de leilão em tempo real com Overlay OBS/Discord, Painel do Host e Controle pelo Celular",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  }
+}

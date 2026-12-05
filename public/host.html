@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel do Host — Leilão Online</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/host.css" />
+</head>
+<body>
+  <header class="host-header">
+    <div class="header-left">
+      <a href="/" class="brand">🔨 LEILÃO ONLINE</a>
+      <button class="room-badge" id="btnCopyCode" title="Clique para copiar o código">
+        SALA: <strong id="roomCodeDisplay">----</strong>
+      </button>
+    </div>
+
+    <div class="header-actions">
+      <label class="toggle-chip" title="Esconda os nomes se já estiver usando webcams no OBS">
+        <input type="checkbox" id="chkShowNames" checked />
+        <span>Nomes no Overlay</span>
+      </label>
+
+      <button class="btn btn-secondary" id="btnOpenShareModal">📱 Link / QR Jogadores</button>
+      <button class="btn btn-accent" id="btnOpenOverlayModal">🎬 Links do Overlay (OBS/Discord)</button>
+    </div>
+  </header>
+
+  <main class="host-grid">
+    <!-- LEFT COLUMN: PLAYERS -->
+    <section class="panel players-panel">
+      <div class="panel-header">
+        <h2>Participantes (<span id="playerCount">0</span>)</h2>
+        <button class="btn-tiny" id="btnResetBalances" title="Voltar saldo de todos ao inicial">Resetar Saldos</button>
+      </div>
+
+      <div class="players-list" id="playersList">
+        <div class="empty-msg">Nenhum jogador conectado ainda.<br />Envie o link ou QR Code para seus amigos!</div>
+      </div>
+
+      <form class="add-player-form" id="addManualPlayerForm">
+        <input type="text" id="manualPlayerInput" placeholder="Adicionar jogador manual..." maxlength="24" />
+        <button type="submit" class="btn btn-secondary">+ Add</button>
+      </form>
+    </section>
+
+    <!-- CENTER COLUMN: LIVE AUCTION STAGE -->
+    <section class="panel stage-panel">
+      <div class="panel-header">
+        <h2>Palco Ao Vivo</h2>
+        <span class="status-pill" id="auctionStatusPill">AGUARDANDO</span>
+      </div>
+
+      <div class="live-banner-preview">
+        <div class="preview-theme" id="previewTheme">MONTE SEU CANAL DO YOUTUBE</div>
+        <div class="preview-item" id="previewItem">Selecione um item na fila →</div>
+      </div>
+
+      <div class="highest-bid-box">
+        <div class="hb-label">MAIOR LANCE ATUAL</div>
+        <div class="hb-value" id="highestBidValue">—</div>
+        <div class="hb-leader" id="highestBidLeader">Nenhum lance ainda</div>
+      </div>
+
+      <div class="hammer-controls">
+        <button class="btn btn-hammer" id="btnSellItem" disabled>
+          🔨 BATER MARTELO (VENDIDO!)
+        </button>
+
+        <div class="secondary-controls">
+          <button class="btn btn-primary" id="btnToggleAuction" disabled>⏸ Pausar Lances</button>
+          <button class="btn btn-secondary" id="btnUndoBid" disabled>↩ Desfazer Lance</button>
+          <button class="btn btn-secondary" id="btnResetBids" disabled>🔄 Zerar Lances</button>
+          <button class="btn btn-danger" id="btnSkipItem" disabled>⏭ Pular Item</button>
+        </div>
+      </div>
+
+      <div class="bid-feed-section">
+        <h3>Histórico de Lances (Item Atual)</h3>
+        <ul class="bid-feed" id="bidFeed">
+          <li class="empty-feed">Os lances aparecerão aqui em tempo real.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: THEME & ITEMS QUEUE -->
+    <section class="panel queue-panel">
+      <div class="panel-header">
+        <h2>Tema &amp; Fila de Itens</h2>
+        <button class="btn-tiny btn-next" id="btnNextItem">▶ Próximo Item</button>
+      </div>
+
+      <form class="settings-form" id="settingsForm">
+        <div class="field">
+          <label for="themeInput">Tema do Leilão (topo esquerdo)</label>
+          <input type="text" id="themeInput" value="MONTE SEU CANAL DO YOUTUBE" maxlength="80" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="currencyInput">Moeda</label>
+            <input type="text" id="currencyInput" value="R$" maxlength="6" />
+          </div>
+          <div class="field">
+            <label for="budgetInput">Saldo Inicial</label>
+            <input type="number" id="budgetInput" value="30" min="1" max="99999" />
+          </div>
+          <button type="submit" class="btn btn-secondary save-btn">Salvar</button>
+        </div>
+      </form>
+
+      <div class="add-items-box">
+        <textarea id="bulkItemsInput" rows="3" placeholder="Cole os itens aqui (um por linha)..."></textarea>
+        <div class="add-items-actions">
+          <button class="btn btn-primary" id="btnAddItems">+ Adicionar Itens</button>
+          <button class="btn btn-secondary" id="btnLoadPreset" title="Carrega itens de exemplo do vídeo">⚡ Preset YouTube</button>
+        </div>
+      </div>
+
+      <div class="queue-list" id="queueList">
+        <div class="empty-msg">Fila vazia. Adicione itens acima ou clique em "Preset YouTube".</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: SHARE PLAYERS LINK & QR -->
+  <div class="modal-backdrop hidden" id="shareModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>📱 Convide seus Amigos</h3>
+        <button class="modal-close" data-close="shareModal">✕</button>
+      </div>
+      <p class="modal-desc">Os participantes entram pelo celular usando o QR Code ou link abaixo:</p>
+      <div class="qr-wrapper">
+        <img id="qrImage" alt="QR Code da sala" />
+      </div>
+      <div class="copy-row">
+        <input type="text" id="playerUrlInput" readonly />
+        <button class="btn btn-primary" id="btnCopyPlayerUrl">Copiar</button>
+      </div>
+      <div class="lan-hint hidden" id="lanHint"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: OVERLAY LINKS (OBS / DISCORD) -->
+  <div class="modal-backdrop hidden" id="overlayModal">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3>🎬 Links do Overlay (OBS &amp; Discord)</h3>
+        <button class="modal-close" data-close="overlayModal">✕</button>
+      </div>
+      <p class="modal-desc">
+        No <strong>OBS Studio</strong>, adicione uma <em>Fonte de Navegador (Browser Source)</em> em 1920×1080 com o link transparente abaixo.
+        No <strong>Discord</strong>, abra o modo Estúdio em uma janela e compartilhe a tela!
+      </p>
+
+      <div class="overlay-options" id="overlayOptionsList">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/host.js"></script>
+</body>
+</html>
