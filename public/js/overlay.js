@@ -10,6 +10,7 @@
   const btnToggleSfx = document.getElementById('btnToggleSfx');
   const bgSelect = document.getElementById('bgSelect');
 
+  const topBar = document.getElementById('topBar');
   const themeLabel = document.getElementById('themeLabel');
   const itemBanner = document.getElementById('itemBanner');
   const itemBannerText = document.getElementById('itemBannerText');
@@ -17,6 +18,9 @@
   const soldBanner = document.getElementById('soldBanner');
   const soldBannerText = document.getElementById('soldBannerText');
   const playersStage = document.getElementById('playersStage');
+  const summaryScreen = document.getElementById('summaryScreen');
+  const summaryHeaderPill = document.getElementById('summaryHeaderPill');
+  const summaryColumns = document.getElementById('summaryColumns');
 
   let currentRoomCode = (params.get('room') || '').toUpperCase().trim();
   let sfxEnabled = params.get('sfx') !== '0';
@@ -135,10 +139,77 @@
       }
     }
 
+    const currency = state.currency || 'R$';
+
+    // SUMMARY PHASE ("QUEM LEVOU O QUÊ")
+    if (state.phase === 'summary') {
+      topBar.classList.add('hidden');
+      playersStage.classList.add('hidden');
+      soldBanner.classList.add('hidden');
+      summaryScreen.classList.remove('hidden');
+
+      summaryHeaderPill.textContent = `${state.theme || 'LEILÃO'} — QUEM LEVOU O QUÊ`;
+
+      const players = state.players || [];
+      summaryColumns.innerHTML = players
+        .map((p) => {
+          const rowsHtml =
+            p.items.length > 0
+              ? p.items
+                  .map((itm) => {
+                    const firstLetter = (itm.title.trim()[0] || '?').toUpperCase();
+                    const priceText = itm.price === 0 ? 'GRÁTIS' : `${escapeHtml(currency)}${itm.price}`;
+                    return `
+                      <div class="summary-item-row">
+                        <span class="summary-letter-badge">${escapeHtml(firstLetter)}</span>
+                        <span class="summary-item-name">${escapeHtml(itm.title)}</span>
+                        <span class="summary-item-price">${priceText}</span>
+                      </div>
+                    `;
+                  })
+                  .join('')
+              : '<div class="summary-empty">Nenhum item</div>';
+
+          return `
+            <div class="summary-card">
+              <div class="summary-card-header">${escapeHtml(p.name)}</div>
+              <div class="summary-items-list">${rowsHtml}</div>
+              <div class="summary-card-footer">
+                <div class="summary-stat-spent">
+                  <span>GASTOU</span>
+                  <span>${escapeHtml(currency)}${p.totalSpent ?? 0}</span>
+                </div>
+                <div class="summary-stat-left">
+                  <span>SOBROU</span>
+                  <span>${escapeHtml(currency)}${p.balance}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      prevState = state;
+      return;
+    }
+
+    // NORMAL AUCTION OR LEFTOVERS PHASE
+    summaryScreen.classList.add('hidden');
+    topBar.classList.remove('hidden');
+    playersStage.classList.remove('hidden');
+
     // Header: Theme + Active Item
     themeLabel.textContent = state.theme || 'LEILÃO ONLINE';
 
-    if (state.currentItem) {
+    if (state.phase === 'leftovers') {
+      itemBanner.classList.remove('idle');
+      const count = (state.leftoverItems || []).length;
+      itemBannerText.textContent =
+        count > 0
+          ? `ESCOLHA DAS SOBRAS — ${count} ${count === 1 ? 'ITEM LIVRE' : 'ITENS LIVRES'}`
+          : 'ESCOLHA DAS SOBRAS — TODOS OS ITENS PEGOS';
+      pausedTag.classList.add('hidden');
+    } else if (state.currentItem) {
       itemBanner.classList.remove('idle');
       itemBannerText.textContent = state.currentItem.title;
       pausedTag.classList.toggle('hidden', state.auctionOpen);
@@ -164,8 +235,6 @@
       return;
     }
 
-    const currency = state.currency || 'R$';
-
     playersStage.innerHTML = players
       .map((p) => {
         const prevP = prevPlayersMap.get(p.id);
@@ -185,7 +254,9 @@
           .join('');
 
         let bidHtml = '';
-        if (p.currentBid > 0) {
+        if (state.phase === 'auction' && p.passedCurrentItem && !isLeading) {
+          bidHtml = `<div class="bid-pill passed">✋ PASSOU</div>`;
+        } else if (p.currentBid > 0) {
           const pillClass = isLeading ? 'leading' : 'normal';
           const triangle = isLeading ? '<span class="bid-triangle">▲</span>' : '';
           bidHtml = `

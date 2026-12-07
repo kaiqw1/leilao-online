@@ -115,6 +115,7 @@ function createRoom(requestedCode) {
     startingBudget: 30,
     maxItemsPerPlayer: 6,
     showPlayerNames: true,
+    phase: 'auction', // 'auction' | 'leftovers' | 'summary'
     items: [],
     currentItemId: null,
     auctionOpen: false,
@@ -134,6 +135,8 @@ function getPublicRoomState(room) {
   const currentItem = room.items.find((i) => i.id === room.currentItemId) || null;
   const highestBidder = room.players.find((p) => p.id === room.highestBidderId) || null;
 
+  const leftoverItems = room.items.filter((i) => i.status === 'skipped');
+
   return {
     code: room.code,
     theme: room.theme,
@@ -141,7 +144,9 @@ function getPublicRoomState(room) {
     startingBudget: room.startingBudget,
     maxItemsPerPlayer: room.maxItemsPerPlayer,
     showPlayerNames: room.showPlayerNames,
+    phase: room.phase,
     items: room.items,
+    leftoverItems,
     currentItemId: room.currentItemId,
     currentItem,
     auctionOpen: room.auctionOpen,
@@ -150,16 +155,21 @@ function getPublicRoomState(room) {
     highestBidderName: highestBidder ? highestBidder.name : null,
     bidHistoryCount: room.bidHistory.length,
     recentBids: room.bidHistory.slice(-8).reverse(),
-    players: sortedPlayers.map((p) => ({
-      id: p.id,
-      name: p.name,
-      balance: p.balance,
-      currentBid: p.currentBid,
-      items: p.items,
-      connected: p.connected,
-      isManual: !!p.isManual,
-      order: p.order
-    }))
+    players: sortedPlayers.map((p) => {
+      const totalSpent = p.items.reduce((sum, itm) => sum + (Number(itm.price) || 0), 0);
+      return {
+        id: p.id,
+        name: p.name,
+        balance: p.balance,
+        totalSpent,
+        currentBid: p.currentBid,
+        passedCurrentItem: Boolean(p.passedCurrentItem),
+        items: p.items,
+        connected: p.connected,
+        isManual: !!p.isManual,
+        order: p.order
+      };
+    })
   };
 }
 
@@ -173,7 +183,116 @@ function resetActiveBids(room) {
   room.bidHistory = [];
   for (const player of room.players) {
     player.currentBid = 0;
+    player.passedCurrentItem = false;
   }
+}
+
+function isPlayerFull(room, player) {
+  return room.maxItemsPerPlayer > 0 && player.items.length >= room.maxItemsPerPlayer;
+}
+
+function advanceToNextPendingOrEnd(room) {
+  const nextPending = room.items.find((i) => i.status === 'pending');
+  if (nextPending) {
+    resetActiveBids(room);
+    nextPending.status = 'active';
+    room.currentItemId = nextPending.id;
+    room.auctionOpen = true;
+    room.phase = 'auction';
+    io.to(room.code).emit('auction:itemChanged', { item: nextPending });
+    return;
+  }
+
+  // No pending items left!
+  room.currentItemId = null;
+  room.auctionOpen = false;
+  resetActiveBids(room);
+
+  const hasLeftovers = room.items.some((i) => i.status === 'skipped');
+  const someoneHasSlot = room.players.some((p) => !isPlayerFull(room, p));
+  if (hasLeftovers && someoneHasSlot) {
+    room.phase = 'leftovers';
+  } else if (room.items.length > 0) {
+    room.phase = 'summary';
+  }
+}
+
+function sellCurrentItemInternal(room, autoAdvance = false) {
+  const item = room.items.find((i) => i.id === room.currentItemId);
+  if (!item) return { ok: false, error: 'Nenhum item ativo.' };
+  if (!room.highestBidderId || room.highestBid <= 0) {
+    return { ok: false, error: 'Ainda não há nenhum lance neste item.' };
+  }
+  const winner = room.players.find((p) => p.id === room.highestBidderId);
+  if (!winner) return { ok: false, error: 'Vencedor não encontrado.' };
+
+  const finalPrice = room.highestBid;
+  winner.balance = Math.max(0, winner.balance - finalPrice);
+  winner.items.push({
+    id: item.id,
+    title: item.title,
+    price: finalPrice,
+    locked: true
+  });
+
+  item.status = 'sold';
+  item.soldTo = winner.id;
+  item.soldPrice = finalPrice;
+
+  room.currentItemId = null;
+  room.auctionOpen = false;
+  resetActiveBids(room);
+
+  io.to(room.code).emit('auction:sold', {
+    itemId: item.id,
+    itemTitle: item.title,
+    winnerId: winner.id,
+    winnerName: winner.name,
+    price: finalPrice,
+    currency: room.currency
+  });
+
+  if (autoAdvance) {
+    advanceToNextPendingOrEnd(room);
+  }
+
+  return { ok: true };
+}
+
+function checkAutoResolveItem(room) {
+  if (room.phase !== 'auction' || !room.currentItemId || !room.auctionOpen) return false;
+  if (room.players.length === 0) return false;
+
+  // Case 1: There is a highest bidder -> check if ANY other player can still outbid
+  if (room.highestBidderId && room.highestBid > 0) {
+    const anyChallengerLeft = room.players.some(
+      (p) =>
+        p.id !== room.highestBidderId &&
+        !p.passedCurrentItem &&
+        !isPlayerFull(room, p) &&
+        p.balance > room.highestBid
+    );
+    if (!anyChallengerLeft) {
+      sellCurrentItemInternal(room, true);
+      return true;
+    }
+    return false;
+  }
+
+  // Case 2: No bids yet -> if every eligible player passed, skip item and advance immediately
+  const anyPotentialBidderLeft = room.players.some(
+    (p) => !p.passedCurrentItem && !isPlayerFull(room, p) && p.balance >= 1
+  );
+  if (!anyPotentialBidderLeft) {
+    const item = room.items.find((i) => i.id === room.currentItemId);
+    if (item) item.status = 'skipped';
+    room.currentItemId = null;
+    room.auctionOpen = false;
+    resetActiveBids(room);
+    advanceToNextPendingOrEnd(room);
+    return true;
+  }
+  return false;
 }
 
 function placeBid(room, playerId, rawAmount) {
@@ -187,6 +306,9 @@ function placeBid(room, playerId, rawAmount) {
   const player = room.players.find((p) => p.id === playerId);
   if (!player) {
     return { ok: false, error: 'Jogador não encontrado na sala.' };
+  }
+  if (player.passedCurrentItem) {
+    return { ok: false, error: 'Você já escolheu não dar mais lances neste item.' };
   }
   if (room.maxItemsPerPlayer > 0 && player.items.length >= room.maxItemsPerPlayer) {
     return {
@@ -228,8 +350,33 @@ function placeBid(room, playerId, rawAmount) {
     amount,
     currency: room.currency
   });
+  checkAutoResolveItem(room);
   broadcastRoom(room);
 
+  return { ok: true };
+}
+
+function passCurrentItem(room, playerId) {
+  if (room.phase !== 'auction' || !room.currentItemId) {
+    return { ok: false, error: 'Nenhum item ativo no momento.' };
+  }
+  if (!room.auctionOpen) {
+    return { ok: false, error: 'Os lances estão pausados pelo Host.' };
+  }
+  const player = room.players.find((p) => p.id === playerId);
+  if (!player) {
+    return { ok: false, error: 'Jogador não encontrado.' };
+  }
+  if (room.highestBidderId === player.id) {
+    return { ok: false, error: 'Você está com o maior lance ativo e não pode passar!' };
+  }
+  if (player.passedCurrentItem) {
+    return { ok: true };
+  }
+
+  player.passedCurrentItem = true;
+  checkAutoResolveItem(room);
+  broadcastRoom(room);
   return { ok: true };
 }
 
@@ -335,6 +482,100 @@ io.on('connection', (socket) => {
     if (typeof callback === 'function') callback(result);
   });
 
+  // --- PLAYER: Pass (stop bidding on current item) ---
+  socket.on('player:pass', (_, callback) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || !socket.data.playerId) {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Você não está conectado a uma sala.' });
+      return;
+    }
+    const result = passCurrentItem(room, socket.data.playerId);
+    if (typeof callback === 'function') callback(result);
+  });
+
+  // --- PLAYER: Claim a leftover item (only in leftovers phase) ---
+  socket.on('player:claimLeftover', ({ itemId } = {}, callback) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || !socket.data.playerId) {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Você não está conectado a uma sala.' });
+      return;
+    }
+    if (room.phase !== 'leftovers') {
+      if (typeof callback === 'function') callback({ ok: false, error: 'A fase de escolha das sobras não está aberta.' });
+      return;
+    }
+    const player = room.players.find((p) => p.id === socket.data.playerId);
+    if (!player) {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Jogador não encontrado.' });
+      return;
+    }
+    if (isPlayerFull(room, player)) {
+      if (typeof callback === 'function') {
+        callback({ ok: false, error: `Você já atingiu o limite de ${room.maxItemsPerPlayer} itens! Devolva uma sobra antes de trocar.` });
+      }
+      return;
+    }
+    const item = room.items.find((i) => i.id === itemId && i.status === 'skipped');
+    if (!item) {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Este item não está mais disponível!' });
+      return;
+    }
+
+    item.status = 'sold';
+    item.soldTo = player.id;
+    item.soldPrice = 0;
+
+    player.items.push({
+      id: item.id,
+      title: item.title,
+      price: 0,
+      locked: false // Picked from leftovers -> can be swapped/returned during leftovers phase!
+    });
+
+    broadcastRoom(room);
+    if (typeof callback === 'function') callback({ ok: true });
+  });
+
+  // --- PLAYER: Return/swap an unlocked leftover item back to pool ---
+  socket.on('player:returnLeftover', ({ itemId } = {}, callback) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || !socket.data.playerId) {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Você não está conectado a uma sala.' });
+      return;
+    }
+    if (room.phase !== 'leftovers') {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Trocas só são permitidas na fase de sobras.' });
+      return;
+    }
+    const player = room.players.find((p) => p.id === socket.data.playerId);
+    if (!player) {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Jogador não encontrado.' });
+      return;
+    }
+    const idx = player.items.findIndex((i) => i.id === itemId);
+    if (idx === -1) {
+      if (typeof callback === 'function') callback({ ok: false, error: 'Item não encontrado no seu inventário.' });
+      return;
+    }
+    if (player.items[idx].locked) {
+      if (typeof callback === 'function') {
+        callback({ ok: false, error: 'Itens arrematados no leilão não podem ser trocados!' });
+      }
+      return;
+    }
+
+    player.items.splice(idx, 1);
+    const queueItem = room.items.find((i) => i.id === itemId);
+    if (queueItem) {
+      queueItem.status = 'skipped';
+      queueItem.soldTo = null;
+      queueItem.soldPrice = 0;
+    }
+
+    broadcastRoom(room);
+    if (typeof callback === 'function') callback({ ok: true });
+  });
+
   // --- HOST: Update settings (theme, currency, startingBudget, showPlayerNames) ---
   socket.on('host:updateSettings', (payload = {}) => {
     const room = rooms.get(socket.data.roomCode);
@@ -429,9 +670,36 @@ io.on('connection', (socket) => {
     item.status = 'active';
     room.currentItemId = item.id;
     room.auctionOpen = Boolean(openImmediately);
+    room.phase = 'auction';
 
     io.to(room.code).emit('auction:itemChanged', { item });
     broadcastRoom(room);
+  });
+
+  // --- HOST: Switch room phase ('auction' | 'leftovers' | 'summary') ---
+  socket.on('host:setPhase', ({ phase } = {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || socket.data.role !== 'host') return;
+    if (!['auction', 'leftovers', 'summary'].includes(phase)) return;
+
+    if (phase !== 'auction' && room.currentItemId) {
+      const cur = room.items.find((i) => i.id === room.currentItemId);
+      if (cur && cur.status === 'active') cur.status = 'skipped';
+      room.currentItemId = null;
+      room.auctionOpen = false;
+      resetActiveBids(room);
+    }
+
+    room.phase = phase;
+    broadcastRoom(room);
+  });
+
+  // --- HOST: Mark a player as passed on current item ---
+  socket.on('host:passForPlayer', ({ playerId } = {}, callback) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || socket.data.role !== 'host') return;
+    const result = passCurrentItem(room, playerId);
+    if (typeof callback === 'function') callback(result);
   });
 
   // --- HOST: Toggle bidding open/paused ---
@@ -482,49 +750,11 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || socket.data.role !== 'host') return;
 
-    const item = room.items.find((i) => i.id === room.currentItemId);
-    if (!item) {
-      if (typeof callback === 'function') callback({ ok: false, error: 'Nenhum item ativo.' });
-      return;
+    const result = sellCurrentItemInternal(room, true);
+    if (result.ok) {
+      broadcastRoom(room);
     }
-    if (!room.highestBidderId || room.highestBid <= 0) {
-      if (typeof callback === 'function') callback({ ok: false, error: 'Ainda não há nenhum lance neste item.' });
-      return;
-    }
-
-    const winner = room.players.find((p) => p.id === room.highestBidderId);
-    if (!winner) {
-      if (typeof callback === 'function') callback({ ok: false, error: 'Vencedor não encontrado.' });
-      return;
-    }
-
-    const finalPrice = room.highestBid;
-    winner.balance = Math.max(0, winner.balance - finalPrice);
-    winner.items.push({
-      id: item.id,
-      title: item.title,
-      price: finalPrice
-    });
-
-    item.status = 'sold';
-    item.soldTo = winner.id;
-    item.soldPrice = finalPrice;
-
-    room.currentItemId = null;
-    room.auctionOpen = false;
-    resetActiveBids(room);
-
-    io.to(room.code).emit('auction:sold', {
-      itemId: item.id,
-      itemTitle: item.title,
-      winnerId: winner.id,
-      winnerName: winner.name,
-      price: finalPrice,
-      currency: room.currency
-    });
-    broadcastRoom(room);
-
-    if (typeof callback === 'function') callback({ ok: true });
+    if (typeof callback === 'function') callback(result);
   });
 
   // --- HOST: Give current item for free to a player ---
@@ -557,7 +787,8 @@ io.on('connection', (socket) => {
     winner.items.push({
       id: item.id,
       title: item.title,
-      price: 0
+      price: 0,
+      locked: true
     });
 
     item.status = 'sold';
@@ -576,6 +807,7 @@ io.on('connection', (socket) => {
       price: 0,
       currency: room.currency
     });
+    advanceToNextPendingOrEnd(room);
     broadcastRoom(room);
 
     if (typeof callback === 'function') callback({ ok: true });
@@ -593,6 +825,7 @@ io.on('connection', (socket) => {
     room.currentItemId = null;
     room.auctionOpen = false;
     resetActiveBids(room);
+    advanceToNextPendingOrEnd(room);
     broadcastRoom(room);
   });
 

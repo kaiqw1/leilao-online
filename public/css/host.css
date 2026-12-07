@@ -295,6 +295,44 @@ body {
   border: 1px solid rgba(250, 204, 21, 0.45);
 }
 
+.passed-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+}
+
+.phase-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.phase-btn {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 10px;
+  padding: 8px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.phase-btn:hover {
+  background: var(--surface-2);
+  color: #fff;
+}
+
+.phase-btn.active {
+  background: rgba(184, 58, 26, 0.25);
+  border-color: var(--terracotta);
+  color: #fff;
+}
+
 .player-won-items {
   display: flex;
   flex-wrap: wrap;

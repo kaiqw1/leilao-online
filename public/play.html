@@ -95,11 +95,38 @@
         <button type="submit" class="btn-custom-bid" id="btnCustomBid">DAR LANCE</button>
       </form>
 
+      <button type="button" class="btn-pass" id="btnPassItem" disabled>
+        ✋ NÃO DAR MAIS LANCES (PASSAR)
+      </button>
+
       <div class="bid-feedback" id="bidFeedback"></div>
     </section>
 
+    <!-- LEFTOVERS / SWAP PHASE -->
+    <section class="leftovers-section hidden" id="leftoversSection">
+      <div class="leftovers-header">
+        <h2>🎁 ITENS LIVRES (SOBRAS)</h2>
+        <p id="leftoversHint">Escolha itens que sobraram de graça! Você pode trocar apenas itens pegos nas sobras.</p>
+      </div>
+
+      <div class="leftovers-pool" id="leftoversPool"></div>
+
+      <div class="leftovers-my-box">
+        <h3>Seus Itens (<span id="leftoversSlotCount">0/6</span>)</h3>
+        <div class="leftovers-my-list" id="leftoversMyList"></div>
+      </div>
+
+      <div class="bid-feedback" id="leftoversFeedback"></div>
+    </section>
+
+    <!-- FINAL SUMMARY PHASE (MOBILE) -->
+    <section class="player-summary-section hidden" id="playerSummarySection">
+      <div class="ps-header-pill" id="psHeaderPill">QUEM LEVOU O QUÊ</div>
+      <div class="ps-cards" id="psCards"></div>
+    </section>
+
     <!-- Tabs: My Items / Scoreboard -->
-    <section class="tabs-section">
+    <section class="tabs-section" id="tabsSection">
       <div class="tabs-header">
         <button class="tab-btn active" data-tab="myItemsTab">Meus Itens (<span id="myItemsCount">0</span>)</button>
         <button class="tab-btn" data-tab="scoreboardTab">Placar Geral (<span id="allPlayersCount">0</span>)</button>

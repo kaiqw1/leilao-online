@@ -25,6 +25,7 @@
   const highestBid = document.getElementById('highestBid');
   const highestLeader = document.getElementById('highestLeader');
 
+  const bidControls = document.getElementById('bidControls');
   const btnQuick1 = document.getElementById('btnQuick1');
   const btnQuick2 = document.getElementById('btnQuick2');
   const btnQuick5 = document.getElementById('btnQuick5');
@@ -32,7 +33,19 @@
   const customBidForm = document.getElementById('customBidForm');
   const customBidInput = document.getElementById('customBidInput');
   const btnCustomBid = document.getElementById('btnCustomBid');
+  const btnPassItem = document.getElementById('btnPassItem');
   const bidFeedback = document.getElementById('bidFeedback');
+
+  const leftoversSection = document.getElementById('leftoversSection');
+  const leftoversPool = document.getElementById('leftoversPool');
+  const leftoversSlotCount = document.getElementById('leftoversSlotCount');
+  const leftoversMyList = document.getElementById('leftoversMyList');
+  const leftoversFeedback = document.getElementById('leftoversFeedback');
+
+  const playerSummarySection = document.getElementById('playerSummarySection');
+  const psHeaderPill = document.getElementById('psHeaderPill');
+  const psCards = document.getElementById('psCards');
+  const tabsSection = document.getElementById('tabsSection');
 
   const myItemsCount = document.getElementById('myItemsCount');
   const allPlayersCount = document.getElementById('allPlayersCount');
@@ -220,6 +233,46 @@
     sendBid(val);
   });
 
+  btnPassItem.addEventListener('click', () => {
+    socket.emit('player:pass', null, (res) => {
+      if (res && res.ok) {
+        if (navigator.vibrate) navigator.vibrate(20);
+        showFeedback('Você passou neste item.', 'ok');
+      } else {
+        showFeedback((res && res.error) || 'Não foi possível passar.', 'error');
+      }
+    });
+  });
+
+  leftoversPool.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-claim-leftover]');
+    if (!btn) return;
+    socket.emit('player:claimLeftover', { itemId: btn.dataset.claimLeftover }, (res) => {
+      if (res && res.ok) {
+        if (navigator.vibrate) navigator.vibrate(25);
+        leftoversFeedback.textContent = 'Item adicionado ao seu inventário!';
+        leftoversFeedback.className = 'bid-feedback ok';
+      } else {
+        leftoversFeedback.textContent = (res && res.error) || 'Erro ao pegar item.';
+        leftoversFeedback.className = 'bid-feedback error';
+      }
+    });
+  });
+
+  leftoversMyList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-return-leftover]');
+    if (!btn) return;
+    socket.emit('player:returnLeftover', { itemId: btn.dataset.returnLeftover }, (res) => {
+      if (res && res.ok) {
+        leftoversFeedback.textContent = 'Item devolvido para as sobras! Agora escolha outro.';
+        leftoversFeedback.className = 'bid-feedback ok';
+      } else {
+        leftoversFeedback.textContent = (res && res.error) || 'Não foi possível devolver.';
+        leftoversFeedback.className = 'bid-feedback error';
+      }
+    });
+  });
+
   // Tabs
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -238,69 +291,201 @@
     if (!me) return;
 
     const currency = state.currency || 'R$';
+    const maxItems = state.maxItemsPerPlayer ?? 6;
+    const isFull = maxItems > 0 && me.items.length >= maxItems;
+
     headerPlayerName.textContent = me.name;
     headerRoomCode.textContent = `SALA ${state.code}`;
 
-    // Item Banner
-    playTheme.textContent = state.theme || 'LEILÃO ONLINE';
-    if (state.currentItem) {
+    // Toggle phase sections
+    const phase = state.phase || 'auction';
+    const statsRow = document.querySelector('.stats-row');
+
+    if (phase === 'summary') {
+      itemCard.classList.add('hidden');
+      statsRow.classList.add('hidden');
+      bidControls.classList.add('hidden');
+      leftoversSection.classList.add('hidden');
+      tabsSection.classList.add('hidden');
+      playerSummarySection.classList.remove('hidden');
+
+      psHeaderPill.textContent = `${state.theme || 'LEILÃO'} — QUEM LEVOU O QUÊ`;
+      psCards.innerHTML = state.players
+        .map((p) => {
+          const rows =
+            p.items.length > 0
+              ? p.items
+                  .map((itm) => {
+                    const letter = (itm.title.trim()[0] || '?').toUpperCase();
+                    const pTxt = itm.price === 0 ? 'GRÁTIS' : `${escapeHtml(currency)}${itm.price}`;
+                    return `
+                      <div class="ps-item-row">
+                        <span class="ps-letter">${escapeHtml(letter)}</span>
+                        <span class="ps-item-title">${escapeHtml(itm.title)}</span>
+                        <span class="ps-item-price">${pTxt}</span>
+                      </div>
+                    `;
+                  })
+                  .join('')
+              : '<div class="empty-tab">Nenhum item</div>';
+
+          return `
+            <div class="ps-card">
+              <div class="ps-card-head">${escapeHtml(p.name)}</div>
+              <div class="ps-card-items">${rows}</div>
+              <div class="ps-card-foot">
+                <div class="ps-foot-spent"><span>GASTOU</span><span>${escapeHtml(currency)}${p.totalSpent ?? 0}</span></div>
+                <div class="ps-foot-left"><span>SOBROU</span><span>${escapeHtml(currency)}${p.balance}</span></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+      return;
+    }
+
+    playerSummarySection.classList.add('hidden');
+    itemCard.classList.remove('hidden');
+    statsRow.classList.remove('hidden');
+    tabsSection.classList.remove('hidden');
+
+    if (phase === 'leftovers') {
+      bidControls.classList.add('hidden');
+      leftoversSection.classList.remove('hidden');
+
+      playTheme.textContent = state.theme || 'LEILÃO ONLINE';
       itemCard.classList.remove('idle');
-      playItemTitle.textContent = state.currentItem.title;
-      itemStateBadge.classList.toggle('hidden', state.auctionOpen);
-    } else {
-      itemCard.classList.add('idle');
-      playItemTitle.textContent = 'AGUARDANDO PRÓXIMO ITEM...';
+      playItemTitle.textContent = '🎁 ESCOLHA DAS SOBRAS (ITENS LIVRES)';
       itemStateBadge.classList.add('hidden');
-    }
 
-    // Balance & Leader
-    myBalance.textContent = `${currency}${me.balance}`;
-    const isLeading = state.highestBidderId === me.id && state.highestBid > 0;
-    leaderBox.classList.toggle('is-me', isLeading);
+      myBalance.textContent = `${currency}${me.balance}`;
+      leaderBox.classList.remove('is-me');
+      highestBid.textContent = `${(state.leftoverItems || []).length}`;
+      highestLeader.textContent = 'Itens livres disponíveis';
 
-    if (state.highestBid > 0 && state.highestBidderName) {
-      highestBid.textContent = `${isLeading ? '▲ ' : ''}${currency}${state.highestBid}`;
-      highestLeader.textContent = isLeading ? 'VOCÊ ESTÁ NA FRENTE!' : `Líder: ${state.highestBidderName}`;
+      leftoversSlotCount.textContent = maxItems > 0 ? `${me.items.length}/${maxItems}` : `${me.items.length}`;
+
+      const leftovers = state.leftoverItems || [];
+      if (leftovers.length === 0) {
+        leftoversPool.innerHTML = '<div class="empty-tab">Nenhum item livre restante no momento!</div>';
+      } else {
+        leftoversPool.innerHTML = leftovers
+          .map(
+            (itm) => `
+            <div class="leftover-item-row">
+              <span class="leftover-item-title">${escapeHtml(itm.title)}</span>
+              <button class="btn-claim-leftover" data-claim-leftover="${itm.id}" ${isFull ? 'disabled' : ''}>
+                + PEGAR GRÁTIS
+              </button>
+            </div>
+          `
+          )
+          .join('');
+      }
+
+      if (me.items.length === 0) {
+        leftoversMyList.innerHTML = '<div class="empty-tab">Você ainda não tem itens. Pegue nas sobras acima!</div>';
+      } else {
+        leftoversMyList.innerHTML = me.items
+          .map((itm) => {
+            const action = itm.locked
+              ? '<span class="locked-badge">🔒 Fixo (Leilão)</span>'
+              : `<button class="btn-return-leftover" data-return-leftover="${itm.id}">🔄 Devolver / Trocar</button>`;
+            const tag = itm.locked
+              ? itm.price === 0
+                ? 'Entregue no leilão'
+                : `Arrematado por ${escapeHtml(currency)}${itm.price}`
+              : 'Pego nas sobras (pode trocar)';
+            return `
+              <div class="my-inv-row">
+                <div class="my-inv-info">
+                  <div class="my-inv-title">${escapeHtml(itm.title)}</div>
+                  <div class="my-inv-tag">${tag}</div>
+                </div>
+                ${action}
+              </div>
+            `;
+          })
+          .join('');
+      }
     } else {
-      highestBid.textContent = '—';
-      highestLeader.textContent = state.currentItem ? 'Dê o primeiro lance!' : 'Aguardando Host';
-    }
+      bidControls.classList.remove('hidden');
+      leftoversSection.classList.add('hidden');
 
-    // Bid buttons availability
-    const maxItems = state.maxItemsPerPlayer ?? 6;
-    const isFull = maxItems > 0 && me.items.length >= maxItems;
-    const canBidBase = Boolean(state.currentItem) && state.auctionOpen && !isLeading && !isFull;
-    const minBid = state.highestBid + 1;
+      // Item Banner
+      playTheme.textContent = state.theme || 'LEILÃO ONLINE';
+      if (state.currentItem) {
+        itemCard.classList.remove('idle');
+        playItemTitle.textContent = state.currentItem.title;
+        itemStateBadge.classList.toggle('hidden', state.auctionOpen);
+      } else {
+        itemCard.classList.add('idle');
+        playItemTitle.textContent = 'AGUARDANDO PRÓXIMO ITEM...';
+        itemStateBadge.classList.add('hidden');
+      }
 
-    const v1 = state.highestBid + 1;
-    const v2 = state.highestBid + 2;
-    const v5 = state.highestBid + 5;
+      // Balance & Leader
+      myBalance.textContent = `${currency}${me.balance}`;
+      const isLeading = state.highestBidderId === me.id && state.highestBid > 0;
+      leaderBox.classList.toggle('is-me', isLeading);
 
-    btnQuick1.querySelector('.q-val').textContent = `${currency}${v1}`;
-    btnQuick1.disabled = !canBidBase || v1 > me.balance;
+      if (state.highestBid > 0 && state.highestBidderName) {
+        highestBid.textContent = `${isLeading ? '▲ ' : ''}${currency}${state.highestBid}`;
+        highestLeader.textContent = isLeading ? 'VOCÊ ESTÁ NA FRENTE!' : `Líder: ${state.highestBidderName}`;
+      } else {
+        highestBid.textContent = '—';
+        highestLeader.textContent = state.currentItem ? 'Dê o primeiro lance!' : 'Aguardando Host';
+      }
 
-    btnQuick2.querySelector('.q-val').textContent = `${currency}${v2}`;
-    btnQuick2.disabled = !canBidBase || v2 > me.balance;
+      // Bid buttons availability
+      const hasPassed = Boolean(me.passedCurrentItem);
+      const canBidBase = Boolean(state.currentItem) && state.auctionOpen && !isLeading && !isFull && !hasPassed;
+      const minBid = state.highestBid + 1;
 
-    btnQuick5.querySelector('.q-val').textContent = `${currency}${v5}`;
-    btnQuick5.disabled = !canBidBase || v5 > me.balance;
+      const v1 = state.highestBid + 1;
+      const v2 = state.highestBid + 2;
+      const v5 = state.highestBid + 5;
 
-    btnAllIn.querySelector('.q-val').textContent = `${currency}${me.balance}`;
-    btnAllIn.disabled = !canBidBase || me.balance <= state.highestBid;
+      btnQuick1.querySelector('.q-val').textContent = `${currency}${v1}`;
+      btnQuick1.disabled = !canBidBase || v1 > me.balance;
 
-    customBidInput.min = minBid;
-    customBidInput.max = me.balance;
-    customBidInput.placeholder = isFull
-      ? `Limite de ${maxItems} itens atingido`
-      : canBidBase
-        ? `Mínimo ${currency}${minBid}...`
-        : 'Lances bloqueados';
-    customBidInput.disabled = !canBidBase || me.balance < minBid;
-    btnCustomBid.disabled = !canBidBase || me.balance < minBid;
+      btnQuick2.querySelector('.q-val').textContent = `${currency}${v2}`;
+      btnQuick2.disabled = !canBidBase || v2 > me.balance;
 
-    if (isFull && !bidFeedback.textContent) {
-      bidFeedback.textContent = `Você já completou o limite de ${maxItems} itens!`;
-      bidFeedback.className = 'bid-feedback';
+      btnQuick5.querySelector('.q-val').textContent = `${currency}${v5}`;
+      btnQuick5.disabled = !canBidBase || v5 > me.balance;
+
+      btnAllIn.querySelector('.q-val').textContent = `${currency}${me.balance}`;
+      btnAllIn.disabled = !canBidBase || me.balance <= state.highestBid;
+
+      customBidInput.min = minBid;
+      customBidInput.max = me.balance;
+      customBidInput.placeholder = isFull
+        ? `Limite de ${maxItems} itens atingido`
+        : hasPassed
+          ? 'Você passou neste item'
+          : canBidBase
+            ? `Mínimo ${currency}${minBid}...`
+            : 'Lances bloqueados';
+      customBidInput.disabled = !canBidBase || me.balance < minBid;
+      btnCustomBid.disabled = !canBidBase || me.balance < minBid;
+
+      // Pass button: cannot press if leading, full, paused, no item, or already passed
+      const canPass = Boolean(state.currentItem) && state.auctionOpen && !isLeading && !isFull && !hasPassed;
+      btnPassItem.disabled = !canPass;
+      btnPassItem.classList.toggle('passed', hasPassed);
+      if (hasPassed) {
+        btnPassItem.textContent = '✅ VOCÊ PASSOU NESTE ITEM';
+      } else if (isLeading) {
+        btnPassItem.textContent = '▲ VOCÊ ESTÁ NA LIDERANÇA (NÃO PODE PASSAR)';
+      } else {
+        btnPassItem.textContent = '✋ NÃO DAR MAIS LANCES (PASSAR)';
+      }
+
+      if (isFull && !bidFeedback.textContent) {
+        bidFeedback.textContent = `Você já completou o limite de ${maxItems} itens!`;
+        bidFeedback.className = 'bid-feedback';
+      }
     }
 
     // My Items

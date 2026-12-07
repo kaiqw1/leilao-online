@@ -19,6 +19,10 @@
   const manualPlayerInput = document.getElementById('manualPlayerInput');
 
   const auctionStatusPill = document.getElementById('auctionStatusPill');
+  const btnPhaseAuction = document.getElementById('btnPhaseAuction');
+  const btnPhaseLeftovers = document.getElementById('btnPhaseLeftovers');
+  const btnPhaseSummary = document.getElementById('btnPhaseSummary');
+  const leftoverCount = document.getElementById('leftoverCount');
   const previewTheme = document.getElementById('previewTheme');
   const previewItem = document.getElementById('previewItem');
   const highestBidValue = document.getElementById('highestBidValue');
@@ -116,9 +120,24 @@
     roomCodeDisplay.textContent = state.code;
     chkShowNames.checked = state.showPlayerNames;
 
+    // Phase bar
+    const phase = state.phase || 'auction';
+    leftoverCount.textContent = (state.leftoverItems || []).length;
+    btnPhaseAuction.classList.toggle('active', phase === 'auction');
+    btnPhaseLeftovers.classList.toggle('active', phase === 'leftovers');
+    btnPhaseSummary.classList.toggle('active', phase === 'summary');
+
     // Preview header
     previewTheme.textContent = state.theme || 'LEILÃO ONLINE';
-    if (state.currentItem) {
+    if (phase === 'summary') {
+      previewItem.textContent = '🏆 RESUMO FINAL — QUEM LEVOU O QUÊ';
+      auctionStatusPill.textContent = 'RESUMO FINAL';
+      auctionStatusPill.className = 'status-pill open';
+    } else if (phase === 'leftovers') {
+      previewItem.textContent = `🎁 ESCOLHA DAS SOBRAS (${(state.leftoverItems || []).length} livres)`;
+      auctionStatusPill.textContent = 'SOBRAS ABERTAS';
+      auctionStatusPill.className = 'status-pill paused';
+    } else if (state.currentItem) {
       previewItem.textContent = state.currentItem.title;
       auctionStatusPill.textContent = state.auctionOpen ? 'LANCES ABERTOS' : 'PAUSADO';
       auctionStatusPill.className = `status-pill ${state.auctionOpen ? 'open' : 'paused'}`;
@@ -180,11 +199,15 @@
         .map((p, idx) => {
           const isLeading = state.highestBidderId === p.id && p.currentBid > 0;
           const isFull = maxItems > 0 && p.items.length >= maxItems;
+          const hasPassed = Boolean(p.passedCurrentItem);
           const canHostBid =
-            state.currentItem && state.auctionOpen && !isLeading && !isFull && p.balance >= nextMinBid;
+            state.currentItem && state.auctionOpen && !isLeading && !isFull && !hasPassed && p.balance >= nextMinBid;
+          const canHostPass =
+            state.currentItem && state.auctionOpen && !isLeading && !isFull && !hasPassed;
           const canGiveFree = Boolean(state.currentItem) && !isFull;
 
           const countLabel = maxItems > 0 ? `${p.items.length}/${maxItems}${isFull ? ' CHEIO' : ''}` : `${p.items.length} itens`;
+          const passedTag = hasPassed && !isLeading ? '<span class="passed-badge">✋ PASSOU</span>' : '';
 
           const itemsHtml = p.items
             .map(
@@ -204,6 +227,7 @@
                   <span class="status-dot ${p.connected ? '' : 'offline'}" title="${p.connected ? 'Online' : 'Offline'}"></span>
                   <span class="player-name">${escapeHtml(p.name)}${p.isManual ? ' (Manual)' : ''}</span>
                   <span class="item-count-badge ${isFull ? 'full' : ''}">${countLabel}</span>
+                  ${passedTag}
                 </div>
                 <span class="player-balance">${escapeHtml(currency)}${p.balance}</span>
               </div>
@@ -219,6 +243,9 @@
                 <div class="ctrl-group">
                   <button class="mini-btn free-btn" data-give-free="${p.id}" ${canGiveFree ? '' : 'disabled'} title="Entregar item atual de graça">
                     🎁 Grátis
+                  </button>
+                  <button class="mini-btn" data-host-pass="${p.id}" ${canHostPass ? '' : 'disabled'} title="Marcar que passou neste item">
+                    ✋ Passar
                   </button>
                   <button class="mini-btn bid-btn" data-host-bid="${p.id}" ${canHostBid ? '' : 'disabled'} title="Dar lance mínimo pelo Host">
                     Lance ${escapeHtml(currency)}${nextMinBid}
@@ -330,6 +357,12 @@
   btnResetBids.addEventListener('click', () => socket.emit('host:resetBids'));
   btnSkipItem.addEventListener('click', () => socket.emit('host:skipItem'));
 
+  [btnPhaseAuction, btnPhaseLeftovers, btnPhaseSummary].forEach((btn) => {
+    btn.addEventListener('click', () => {
+      socket.emit('host:setPhase', { phase: btn.dataset.phase });
+    });
+  });
+
   btnResetBalances.addEventListener('click', () => {
     if (confirm('Resetar o saldo de todos os participantes para o saldo inicial?')) {
       socket.emit('host:resetAllBalances');
@@ -362,6 +395,10 @@
       });
     } else if (btn.dataset.giveFree) {
       socket.emit('host:giveFreeItem', { playerId: btn.dataset.giveFree }, (res) => {
+        if (res && !res.ok) showToast(res.error);
+      });
+    } else if (btn.dataset.hostPass) {
+      socket.emit('host:passForPlayer', { playerId: btn.dataset.hostPass }, (res) => {
         if (res && !res.ok) showToast(res.error);
       });
     } else if (btn.dataset.hostBid) {
