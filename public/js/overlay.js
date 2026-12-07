@@ -157,11 +157,9 @@
             p.items.length > 0
               ? p.items
                   .map((itm) => {
-                    const firstLetter = (itm.title.trim()[0] || '?').toUpperCase();
                     const priceText = itm.price === 0 ? 'GRÁTIS' : `${escapeHtml(currency)}${itm.price}`;
                     return `
                       <div class="summary-item-row">
-                        <span class="summary-letter-badge">${escapeHtml(firstLetter)}</span>
                         <span class="summary-item-name">${escapeHtml(itm.title)}</span>
                         <span class="summary-item-price">${priceText}</span>
                       </div>
@@ -172,8 +170,10 @@
 
           return `
             <div class="summary-card">
-              <div class="summary-card-header">${escapeHtml(p.name)}</div>
-              <div class="summary-items-list">${rowsHtml}</div>
+              <div class="summary-top-box">
+                <div class="summary-card-header">${escapeHtml(p.name)}</div>
+                <div class="summary-items-list">${rowsHtml}</div>
+              </div>
               <div class="summary-card-footer">
                 <div class="summary-stat-spent">
                   <span>GASTOU</span>

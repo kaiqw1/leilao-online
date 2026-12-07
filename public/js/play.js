@@ -316,11 +316,9 @@
             p.items.length > 0
               ? p.items
                   .map((itm) => {
-                    const letter = (itm.title.trim()[0] || '?').toUpperCase();
                     const pTxt = itm.price === 0 ? 'GRÁTIS' : `${escapeHtml(currency)}${itm.price}`;
                     return `
                       <div class="ps-item-row">
-                        <span class="ps-letter">${escapeHtml(letter)}</span>
                         <span class="ps-item-title">${escapeHtml(itm.title)}</span>
                         <span class="ps-item-price">${pTxt}</span>
                       </div>
