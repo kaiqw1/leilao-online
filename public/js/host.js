@@ -11,6 +11,7 @@
   const chkShowNames = document.getElementById('chkShowNames');
   const btnOpenShareModal = document.getElementById('btnOpenShareModal');
   const btnOpenOverlayModal = document.getElementById('btnOpenOverlayModal');
+  const btnResetRoom = document.getElementById('btnResetRoom');
 
   const playerCount = document.getElementById('playerCount');
   const playersList = document.getElementById('playersList');
@@ -367,6 +368,17 @@
     if (confirm('Resetar o saldo de todos os participantes para o saldo inicial?')) {
       socket.emit('host:resetAllBalances');
       showToast('Saldos resetados!');
+    }
+  });
+
+  btnResetRoom.addEventListener('click', () => {
+    if (
+      confirm(
+        'Iniciar um novo leilão? Isso vai limpar a fila de itens, zerar as escolhas de todos e restaurar os saldos — mantendo todos os jogadores conectados na sala.'
+      )
+    ) {
+      socket.emit('host:resetRoom');
+      showToast('🧹 Sala zerada! Jogadores mantidos para o próximo leilão.');
     }
   });
 

@@ -879,6 +879,27 @@ io.on('connection', (socket) => {
     broadcastRoom(room);
   });
 
+  // --- HOST: Reset entire room for a new auction (keeps players!) ---
+  socket.on('host:resetRoom', () => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || socket.data.role !== 'host') return;
+
+    room.items = [];
+    room.currentItemId = null;
+    room.auctionOpen = false;
+    room.phase = 'auction';
+    resetActiveBids(room);
+
+    for (const p of room.players) {
+      p.balance = room.startingBudget;
+      p.items = [];
+      p.currentBid = 0;
+      p.passedCurrentItem = false;
+    }
+
+    broadcastRoom(room);
+  });
+
   // --- HOST: Remove won item from player (with optional refund) ---
   socket.on('host:removePlayerItem', ({ playerId, itemId, refund = true } = {}) => {
     const room = rooms.get(socket.data.roomCode);
