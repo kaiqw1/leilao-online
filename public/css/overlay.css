@@ -64,7 +64,6 @@ body.bg-chroma-magenta {
   font-size: 12px;
   opacity: 0;
   transition: opacity 0.2s ease;
-  backdrop-filter: blur(8px);
 }
 
 .overlay-toolbar:hover {
@@ -297,7 +296,7 @@ body.bg-chroma-magenta {
 
 .player-name-tag {
   margin-bottom: 6px;
-  background: rgba(10, 14, 26, 0.78);
+  background: rgba(10, 14, 26, 0.85);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
@@ -307,7 +306,6 @@ body.bg-chroma-magenta {
   text-transform: uppercase;
   letter-spacing: 0.7px;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
 }
 
 .player-col.disconnected .player-name-tag {
@@ -546,12 +544,11 @@ body.bg-chroma-magenta {
 
 /* Top card: Player header + Items list (dark background only on this card) */
 .summary-top-box {
-  background: rgba(11, 15, 25, 0.84);
+  background: rgba(11, 15, 25, 0.88);
   border: 1.5px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
 }
 
 .summary-card-header {
@@ -617,9 +614,8 @@ body.bg-chroma-magenta {
   padding: 9px 16px 10px;
   border-radius: 14px;
   border: 1.5px solid rgba(255, 255, 255, 0.14);
-  background: rgba(11, 15, 25, 0.84);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px);
+  background: rgba(11, 15, 25, 0.88);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   gap: 2px;
